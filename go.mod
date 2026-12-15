@@ -7,6 +7,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/charmbracelet/x/ansi v0.10.1
 	github.com/go-pdf/fpdf v0.9.0
+	golang.org/x/term v0.49.0
 )
 
 require (
