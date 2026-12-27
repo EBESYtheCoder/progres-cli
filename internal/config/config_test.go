@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -45,8 +46,12 @@ func TestSessionRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat session: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Errorf("session file mode = %o, want 600", perm)
+	// Windows reports 0666 for any writable file instead of POSIX mode bits,
+	// so the 0600 check only means something on Unix.
+	if runtime.GOOS != "windows" {
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Errorf("session file mode = %o, want 600", perm)
+		}
 	}
 
 	if err := ClearSession(); err != nil {
