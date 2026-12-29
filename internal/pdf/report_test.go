@@ -158,6 +158,40 @@ func TestLongReportPaginates(t *testing.T) {
 	assertPDF(t, path)
 }
 
+func TestFullYearFitsOnePage(t *testing.T) {
+	snap := sampleSnapshot()
+	snap.Transcript = nil
+	snap.Exams = nil
+	snap.Continuous = nil
+	for p := 0; p < 2; p++ {
+		period := models.PeriodeBilan{Label: "Semestre", Average: 12.1, CreditsEarned: 30}
+		for u := 0; u < 4; u++ {
+			unit := models.UnitBilan{Label: "UE", Nature: "Fondamentale", Average: 12, Credits: 6, CreditsEarned: 6}
+			for s := 0; s < 2; s++ {
+				unit.Subjects = append(unit.Subjects, models.SubjectBilan{
+					Subject: "Matière", Average: 12, Coefficient: 2, CreditsEarned: 3,
+				})
+			}
+			period.Units = append(period.Units, unit)
+		}
+		snap.Transcript = append(snap.Transcript, period)
+	}
+	for i := 0; i < 9; i++ {
+		snap.Exams = append(snap.Exams, models.NoteExamen{Subject: "Matière", Grade: f(12), Coeff: 2, Session: "session_1"})
+	}
+	for i := 0; i < 5; i++ {
+		snap.Continuous = append(snap.Continuous, models.NoteCC{Subject: "Matière", Grade: f(12), Coeff: 2})
+	}
+
+	doc := buildReport(snap, time.Now())
+	if err := doc.Error(); err != nil {
+		t.Fatalf("buildReport: %v", err)
+	}
+	if pages := doc.PageCount(); pages != 1 {
+		t.Errorf("full-year report has %d page(s), want 1", pages)
+	}
+}
+
 func TestFitKeepsTranslatedEncoding(t *testing.T) {
 	doc := fpdf.New("P", "mm", "A4", "")
 	doc.SetFont("Helvetica", "", 10)
