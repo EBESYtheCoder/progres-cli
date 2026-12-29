@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-pdf/fpdf"
+
 	"github.com/ebesythecoder/progres-cli/internal/i18n"
 	"github.com/ebesythecoder/progres-cli/internal/models"
 )
@@ -99,6 +101,14 @@ func TestWriteFileEmptyAndFrench(t *testing.T) {
 	t.Cleanup(func() { i18n.Set(i18n.EN) })
 	i18n.Set(i18n.FR)
 
+	emptyDoc := buildReport(models.Snapshot{}, time.Now())
+	if err := emptyDoc.Error(); err != nil {
+		t.Fatalf("buildReport empty: %v", err)
+	}
+	if pages := emptyDoc.PageCount(); pages != 1 {
+		t.Errorf("empty report has %d page(s), want 1", pages)
+	}
+
 	path := filepath.Join(t.TempDir(), "empty.pdf")
 	if err := WriteFile(path, models.Snapshot{}, time.Now()); err != nil {
 		t.Fatalf("WriteFile empty: %v", err)
@@ -135,10 +145,36 @@ func TestLongReportPaginates(t *testing.T) {
 		})
 	}
 	path := filepath.Join(t.TempDir(), "long.pdf")
-	if err := WriteFile(path, snap, time.Now()); err != nil {
+	doc := buildReport(snap, time.Now())
+	if err := doc.Error(); err != nil {
+		t.Fatalf("buildReport long: %v", err)
+	}
+	if pages := doc.PageCount(); pages < 2 {
+		t.Errorf("long report has %d page(s), want at least 2", pages)
+	}
+	if err := doc.OutputFileAndClose(path); err != nil {
 		t.Fatalf("WriteFile long: %v", err)
 	}
 	assertPDF(t, path)
+}
+
+func TestFitKeepsTranslatedEncoding(t *testing.T) {
+	doc := fpdf.New("P", "mm", "A4", "")
+	doc.SetFont("Helvetica", "", 10)
+	r := &reporter{doc: doc, tr: doc.UnicodeTranslatorFromDescriptor("")}
+
+	got := r.fit("Université des Sciences et de la Technologie Houari Boumediene", 60)
+	if !strings.HasSuffix(got, "...") {
+		t.Fatalf("fit did not truncate: %q", got)
+	}
+	// got holds cp1252 bytes: the accent stays a single 0xE9 byte instead of
+	// being double-encoded to UTF-8 (0xC3 0xA9) by rune slicing.
+	if !strings.HasPrefix(got, "Universit\xe9 des") {
+		t.Errorf("fit corrupted the translated accent: %q", got)
+	}
+	if full := r.fit("Université", 100); full != "Universit\xe9" {
+		t.Errorf("fit changed a string that fits: %q", full)
+	}
 }
 
 func TestFilename(t *testing.T) {
