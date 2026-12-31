@@ -74,13 +74,16 @@ Without opening the interface:
 progres pdf                        # current year, using the saved session
 progres pdf --year 2024/2025       # another enrollment
 progres pdf --out notes.pdf        # choose the file name
+progres pdf --logo usthb.png       # add a university logo to the header
 ```
 
 `progres pdf` reuses the saved session. If there is none, it uses
 `PROGRES_MATRICULE` and `PROGRES_PASSWORD` when set, and otherwise prompts for
 them. The PDF contains your details, semester transcripts, annual summary,
 exam grades and continuous assessment. It is laid out to fit on a single A4
-page; only unusually large result sets continue onto a second page.
+page; only unusually large result sets continue onto a second page. PROGRES
+does not return an institution logo, so `--logo` takes your own PNG, JPEG or
+GIF file (it is placed at the top left of the report).
 
 ### Language
 

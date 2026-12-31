@@ -86,6 +86,10 @@ type reporter struct {
 	// after a page break.
 	repeat []cell
 	reSize float64
+
+	// logo is an optional image file drawn in the header.
+	logo     string
+	logoInfo *fpdf.ImageInfoType
 }
 
 // v scales a vertical measurement or cell height.
@@ -102,26 +106,44 @@ type cell struct {
 	muted bool
 }
 
-// WriteFile builds the PDF report for snap and writes it to path.
-func WriteFile(path string, snap models.Snapshot, generatedAt time.Time) error {
-	return buildReport(snap, generatedAt).OutputFileAndClose(path)
+// Options configures optional parts of the report.
+type Options struct {
+	// Logo is the path to an optional PNG, JPEG or GIF image shown in the
+	// header. PROGRES itself does not return an institution logo.
+	Logo string
 }
 
-// buildReport renders snap, shrinking spacing and fonts in a few steps until
-// everything fits on a single A4 page. Reports too large even at the
-// smallest scale keep their page breaks.
+// WriteFile builds the PDF report for snap and writes it to path.
+func WriteFile(path string, snap models.Snapshot, generatedAt time.Time) error {
+	return WriteFileWithOptions(path, snap, generatedAt, Options{})
+}
+
+// WriteFileWithOptions builds the PDF report for snap using opts and writes
+// it to path.
+func WriteFileWithOptions(path string, snap models.Snapshot, generatedAt time.Time, opts Options) error {
+	return buildReportWithOptions(snap, generatedAt, opts).OutputFileAndClose(path)
+}
+
+// buildReport renders snap with default options.
 func buildReport(snap models.Snapshot, generatedAt time.Time) *fpdf.Fpdf {
+	return buildReportWithOptions(snap, generatedAt, Options{})
+}
+
+// buildReportWithOptions renders snap, shrinking spacing and fonts in a few
+// steps until everything fits on a single A4 page. Reports too large even at
+// the smallest scale keep their page breaks.
+func buildReportWithOptions(snap models.Snapshot, generatedAt time.Time, opts Options) *fpdf.Fpdf {
 	var doc *fpdf.Fpdf
 	for hf := 1.0; hf >= minHeightFactor-1e-9; hf -= heightStep {
-		doc = render(snap, generatedAt, hf, 0.5+0.5*hf)
-		if doc.PageCount() == 1 {
+		doc = render(snap, generatedAt, opts, hf, 0.5+0.5*hf)
+		if doc.Error() != nil || doc.PageCount() == 1 {
 			return doc
 		}
 	}
 	return doc
 }
 
-func render(snap models.Snapshot, generatedAt time.Time, hf, ff float64) *fpdf.Fpdf {
+func render(snap models.Snapshot, generatedAt time.Time, opts Options, hf, ff float64) *fpdf.Fpdf {
 	doc := fpdf.New("P", "mm", "A4", "")
 	doc.SetMargins(margin, topMargin*hf, margin)
 	doc.SetAutoPageBreak(true, bottomMargin*hf)
@@ -159,6 +181,13 @@ func render(snap models.Snapshot, generatedAt time.Time, hf, ff float64) *fpdf.F
 		year:    snap.Enrollment.AnneeAcademiqueCode,
 		hf:      hf,
 		ff:      ff,
+	}
+	if opts.Logo != "" {
+		r.logo = opts.Logo
+		r.logoInfo = doc.RegisterImageOptions(opts.Logo, fpdf.ImageOptions{})
+		if doc.Error() != nil {
+			return doc
+		}
 	}
 
 	r.drawHeader(snap, generatedAt)
@@ -339,21 +368,35 @@ func (r *reporter) drawHeader(snap models.Snapshot, generatedAt time.Time) {
 	doc := r.doc
 	y := doc.GetY()
 
+	// An optional logo sits at the top left; the text shifts to its right.
+	textLeft := margin
+	if r.logo != "" && r.logoInfo != nil {
+		h := r.v(14)
+		w := h * r.logoInfo.Width() / r.logoInfo.Height()
+		if maxW := r.v(32); w > maxW {
+			w = maxW
+			h = w * r.logoInfo.Height() / r.logoInfo.Width()
+		}
+		doc.ImageOptions(r.logo, margin, y, w, h, false, fpdf.ImageOptions{}, 0, "")
+		textLeft = margin + w + r.v(4)
+	}
+	avail := margin + contentWidth - textLeft
+
 	doc.SetFont("Helvetica", "B", r.f(10))
 	doc.SetTextColor(colorInk[0], colorInk[1], colorInk[2])
-	doc.SetXY(margin, y)
-	doc.CellFormat(contentWidth, r.v(5), r.fit(snap.Enrollment.LlEtablissementLatin, contentWidth), "", 0, "L", false, 0, "")
+	doc.SetXY(textLeft, y)
+	doc.CellFormat(avail, r.v(5), r.fit(snap.Enrollment.LlEtablissementLatin, avail), "", 0, "L", false, 0, "")
 
 	y += r.v(7.5)
 	doc.SetFont("Helvetica", "B", r.f(20))
 	doc.SetTextColor(colorInk[0], colorInk[1], colorInk[2])
-	doc.SetXY(margin, y)
-	doc.CellFormat(contentWidth*0.6, r.v(10), r.fit(i18n.T("Grade Transcript"), contentWidth*0.6), "", 0, "L", false, 0, "")
+	doc.SetXY(textLeft, y)
+	doc.CellFormat(avail*0.6, r.v(10), r.fit(i18n.T("Grade Transcript"), avail*0.6), "", 0, "L", false, 0, "")
 	doc.SetFont("Helvetica", "", r.f(8))
 	doc.SetTextColor(colorMuted[0], colorMuted[1], colorMuted[2])
 	generated := i18n.T("Generated on") + " " + generatedAt.Format("02/01/2006 15:04")
-	doc.SetXY(margin+contentWidth*0.6, y+r.v(4.5))
-	doc.CellFormat(contentWidth*0.4, r.v(4), r.fit(generated, contentWidth*0.4), "", 0, "R", false, 0, "")
+	doc.SetXY(textLeft+avail*0.6, y+r.v(4.5))
+	doc.CellFormat(avail*0.4, r.v(4), r.fit(generated, avail*0.4), "", 0, "R", false, 0, "")
 
 	y += r.v(12)
 	r.hline(y, 0.8, colorInk)

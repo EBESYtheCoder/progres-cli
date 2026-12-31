@@ -2,6 +2,9 @@ package pdf
 
 import (
 	"bytes"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,6 +192,43 @@ func TestFullYearFitsOnePage(t *testing.T) {
 	}
 	if pages := doc.PageCount(); pages != 1 {
 		t.Errorf("full-year report has %d page(s), want 1", pages)
+	}
+}
+
+func TestLogoInHeader(t *testing.T) {
+	logo := filepath.Join(t.TempDir(), "logo.png")
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	img.Set(0, 0, color.RGBA{R: 10, G: 60, B: 120, A: 255})
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encoding logo: %v", err)
+	}
+	if err := os.WriteFile(logo, buf.Bytes(), 0o600); err != nil {
+		t.Fatalf("writing logo: %v", err)
+	}
+
+	path := filepath.Join(t.TempDir(), "with-logo.pdf")
+	doc := buildReportWithOptions(sampleSnapshot(), time.Now(), Options{Logo: logo})
+	if err := doc.Error(); err != nil {
+		t.Fatalf("buildReportWithOptions: %v", err)
+	}
+	if pages := doc.PageCount(); pages != 1 {
+		t.Errorf("report with logo has %d page(s), want 1", pages)
+	}
+	if err := doc.OutputFileAndClose(path); err != nil {
+		t.Fatalf("writing report: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading report: %v", err)
+	}
+	if !bytes.Contains(data, []byte("/Subtype /Image")) {
+		t.Error("logo image was not embedded in the PDF")
+	}
+
+	bad := buildReportWithOptions(sampleSnapshot(), time.Now(), Options{Logo: filepath.Join(t.TempDir(), "missing.png")})
+	if bad.Error() == nil {
+		t.Error("a missing logo file should surface an error")
 	}
 }
 

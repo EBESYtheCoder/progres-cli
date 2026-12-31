@@ -24,17 +24,20 @@ import (
 func runPDF(args []string) error {
 	fs := flag.NewFlagSet("progres pdf", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	var out, year, lang string
+	var out, year, lang, logo string
 	fs.StringVar(&out, "out", "", "")
 	fs.StringVar(&out, "o", "", "")
 	fs.StringVar(&year, "year", "", "")
 	fs.StringVar(&lang, "lang", "", "")
+	fs.StringVar(&logo, "logo", "", "")
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), `Usage: progres pdf [--out FILE] [--year YEAR] [--lang en|fr]
+		fmt.Fprint(fs.Output(), `Usage: progres pdf [--out FILE] [--year YEAR] [--lang en|fr] [--logo FILE]
 
 Log in (saved session, PROGRES_MATRICULE/PROGRES_PASSWORD, or a prompt) and
 write your transcript and grades to a PDF file. Without --out, the file is
 named after the enrollment, for example releve_2025-2026_L3.pdf.
+--logo adds an optional PNG/JPEG/GIF logo (for example your university's)
+to the report header.
 `)
 	}
 	if err := fs.Parse(args); err != nil {
@@ -102,7 +105,7 @@ named after the enrollment, for example releve_2025-2026_L3.pdf.
 	if out == "" {
 		out = pdf.Filename(dia)
 	}
-	if err := pdf.WriteFile(out, snap, time.Now()); err != nil {
+	if err := pdf.WriteFileWithOptions(out, snap, time.Now(), pdf.Options{Logo: logo}); err != nil {
 		return err
 	}
 	fmt.Println(out)
