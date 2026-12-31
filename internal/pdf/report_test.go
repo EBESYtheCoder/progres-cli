@@ -232,6 +232,49 @@ func TestLogoInHeader(t *testing.T) {
 	}
 }
 
+func TestEmbeddedLogoForKnownInstitution(t *testing.T) {
+	for _, name := range []string{
+		"Universite des Sciences et de la Technologie Houari Boumediene",
+		"université des sciences et de la technologie houari boumediène alger",
+	} {
+		snap := sampleSnapshot()
+		snap.Enrollment.LlEtablissementLatin = name
+		doc := buildReport(snap, time.Now())
+		if err := doc.Error(); err != nil {
+			t.Fatalf("buildReport(%q): %v", name, err)
+		}
+		if pages := doc.PageCount(); pages != 1 {
+			t.Errorf("report for %q has %d page(s), want 1", name, pages)
+		}
+		path := filepath.Join(t.TempDir(), "embedded-logo.pdf")
+		if err := doc.OutputFileAndClose(path); err != nil {
+			t.Fatalf("OutputFileAndClose: %v", err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("reading PDF: %v", err)
+		}
+		if !bytes.Contains(data, []byte("/Subtype /Image")) {
+			t.Errorf("report for %q is missing the built-in logo", name)
+		}
+	}
+
+	snap := sampleSnapshot()
+	snap.Enrollment.LlEtablissementLatin = "Université d'Alger"
+	doc := buildReport(snap, time.Now())
+	path := filepath.Join(t.TempDir(), "no-logo.pdf")
+	if err := doc.OutputFileAndClose(path); err != nil {
+		t.Fatalf("OutputFileAndClose: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading PDF: %v", err)
+	}
+	if bytes.Contains(data, []byte("/Subtype /Image")) {
+		t.Error("unknown institution should not get a built-in logo")
+	}
+}
+
 func TestFitKeepsTranslatedEncoding(t *testing.T) {
 	doc := fpdf.New("P", "mm", "A4", "")
 	doc.SetFont("Helvetica", "", 10)

@@ -2,6 +2,8 @@
 package pdf
 
 import (
+	"bytes"
+	_ "embed"
 	"fmt"
 	"math"
 	"strconv"
@@ -106,10 +108,54 @@ type cell struct {
 	muted bool
 }
 
+// Institution logos bundled with the report. PROGRES does not return an
+// institution logo, so only establishments listed here get one automatically;
+// Options.Logo supplies any other.
+//
+//go:embed assets/usthb.png
+var usthbLogo []byte
+
+// institutionLogo returns the embedded logo matching an institution name, or
+// nil when there is none.
+func institutionLogo(name string) []byte {
+	if strings.Contains(foldName(name), "houari boumediene") {
+		return usthbLogo
+	}
+	return nil
+}
+
+// foldName lowercases s and removes common French accents so names such as
+// "Boumediène" and "Boumediene" compare equal.
+func foldName(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		switch r {
+		case 'à', 'á', 'â', 'ã', 'ä', 'å':
+			r = 'a'
+		case 'ç':
+			r = 'c'
+		case 'è', 'é', 'ê', 'ë':
+			r = 'e'
+		case 'ì', 'í', 'î', 'ï':
+			r = 'i'
+		case 'ñ':
+			r = 'n'
+		case 'ò', 'ó', 'ô', 'õ', 'ö':
+			r = 'o'
+		case 'ù', 'ú', 'û', 'ü':
+			r = 'u'
+		case 'ý', 'ÿ':
+			r = 'y'
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // Options configures optional parts of the report.
 type Options struct {
 	// Logo is the path to an optional PNG, JPEG or GIF image shown in the
-	// header. PROGRES itself does not return an institution logo.
+	// header. It overrides the built-in logo for recognised institutions.
 	Logo string
 }
 
@@ -188,6 +234,13 @@ func render(snap models.Snapshot, generatedAt time.Time, opts Options, hf, ff fl
 		if doc.Error() != nil {
 			return doc
 		}
+	} else if data := institutionLogo(snap.Enrollment.LlEtablissementLatin); data != nil {
+		const name = "embedded:institution-logo"
+		r.logoInfo = doc.RegisterImageOptionsReader(name, fpdf.ImageOptions{ImageType: "PNG"}, bytes.NewReader(data))
+		if doc.Error() != nil {
+			return doc
+		}
+		r.logo = name
 	}
 
 	r.drawHeader(snap, generatedAt)

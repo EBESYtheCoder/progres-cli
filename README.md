@@ -82,8 +82,10 @@ progres pdf --logo usthb.png       # add a university logo to the header
 them. The PDF contains your details, semester transcripts, annual summary,
 exam grades and continuous assessment. It is laid out to fit on a single A4
 page; only unusually large result sets continue onto a second page. PROGRES
-does not return an institution logo, so `--logo` takes your own PNG, JPEG or
-GIF file (it is placed at the top left of the report).
+does not return an institution logo: the USTHB emblem is built in and added
+automatically for USTHB students, and `--logo` takes your own PNG, JPEG or GIF
+file for any other university (it is placed at the top left of the report).
+The USTHB emblem asset is from Wikimedia Commons (CC0).
 
 ### Language
 
